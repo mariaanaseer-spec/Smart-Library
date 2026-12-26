@@ -16,6 +16,7 @@ private:
 	BST books;
 	Hashtable members;
 	vector <Loan> loans;
+	bool loaded = false;    // stops load() from adding everything twice
 public:
 	//functions for books
 	bool addbook(const Book& b);

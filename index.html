@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Library</title>
+<link href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;700&family=Karla:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8eee9;--card:#fff;--ink:#14261f;--soft:#52665d;--cloth:#1f5c45;--on:#fff;--stamp:#a8234a;--line:#b9c9bf;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101a16;--card:#19261f;--ink:#e6efe9;--soft:#9db3a8;--cloth:#7cc4a2;--on:#10201a;--stamp:#ff8aa9;--line:#35493f;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Karla,system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 14px 60px}
+h1{font:700 2.3rem/1.1 "Zilla Slab",serif;margin:0 0 14px;border-left:14px solid var(--cloth);padding-left:12px}
+h2{font:700 1.25rem "Zilla Slab",serif;margin:22px 0 8px}
+nav{display:flex;gap:4px;border-bottom:3px solid var(--cloth)}
+button,input,select{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:9px 12px;background:var(--card);min-width:0}
+button{cursor:pointer;background:var(--cloth);color:var(--on);border-color:var(--cloth);font-weight:700}
+nav button{flex:1;background:none;color:var(--ink);border:0;border-radius:6px 6px 0 0}
+nav button[aria-selected=true]{background:var(--cloth);color:var(--on)}
+.plain{background:none;color:var(--stamp);border-color:var(--line)}
+:focus-visible{outline:3px solid var(--stamp);outline-offset:2px}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+ul{list-style:none;padding:0;margin:8px 0}
+li{background:var(--card);border-top:4px solid var(--cloth);margin-bottom:10px;padding:10px 12px;display:flex;gap:10px;justify-content:space-between;align-items:center}
+li small{display:block;color:var(--soft)}
+li b{font:500 1.1rem "Zilla Slab",serif}
+.stamp{color:var(--stamp);font-weight:700;border:2px solid;padding:2px 8px;transform:rotate(-3deg);white-space:nowrap}
+#msg{min-height:1.5em;font-weight:700;margin:10px 0 0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Smart Library</h1>
+<nav role="tablist">
+ <button role="tab" data-tab="books">Books</button>
+ <button role="tab" data-tab="members">Members</button>
+ <button role="tab" data-tab="desk">Issue desk</button>
+</nav>
+<p id="msg" role="status"></p>
+
+<section id="books">
+ <h2>Add a book</h2>
+ <form id="bookForm">
+  <input name="isbn" placeholder="ISBN" required>
+  <input name="title" placeholder="Title" required>
+  <input name="author" placeholder="Author" required>
+  <input name="qty" type="number" min="1" placeholder="Copies" required>
+  <button>Add book</button>
+ </form>
+ <h2>Catalogue</h2>
+ <input id="search" type="search" placeholder="Search by title" aria-label="Search by title">
+ <label><input type="checkbox" id="only"> Available only</label>
+ <ul id="bookList"></ul>
+</section>
+
+<section id="members">
+ <h2>Add a member</h2>
+ <form id="memberForm">
+  <input name="name" placeholder="Name" required>
+  <input name="id" type="number" min="1" placeholder="Member ID" required>
+  <button>Add member</button>
+ </form>
+ <ul id="memberList"></ul>
+</section>
+
+<section id="desk">
+ <h2>Borrow, return or reserve</h2>
+ <form id="deskForm">
+  <select name="isbn" aria-label="Book" required></select>
+  <select name="id" aria-label="Member" required></select>
+  <button value="borrow">Borrow</button>
+  <button value="return">Return</button>
+  <button value="reserve">Reserve</button>
+ </form>
+ <h2>Books on loan</h2>
+ <ul id="loanList"></ul>
+</section>
+</main>
+<script>
+const KEY='smart-library', DAY=864e5, $=s=>document.querySelector(s);
+let db={books:[],members:[],loans:[]};
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const book=i=>db.books.find(b=>b.isbn===i), member=i=>db.members.find(m=>m.id===i);
+const say=t=>$('#msg').textContent=t;
+const fill=(sel,rows,empty)=>$(sel).innerHTML=rows.join('')||`<li>${empty}</li>`;
+
+function render(){
+ const q=$('#search').value.toLowerCase();
+ fill('#bookList',db.books.filter(b=>b.title.toLowerCase().includes(q)&&(!$('#only').checked||b.available>0))
+  .sort((a,b)=>a.isbn.localeCompare(b.isbn))
+  .map(b=>`<li><div><b>${esc(b.title)}</b><small>${esc(b.author)}, ISBN ${esc(b.isbn)}<br>${b.available} of ${b.qty} available, ${b.queue.length} waiting</small></div><button class="plain" data-book="${esc(b.isbn)}">Remove</button></li>`),'No books to show.');
+ fill('#memberList',db.members.map(m=>`<li><div><b>${esc(m.name)}</b><small>ID ${m.id}</small></div><button class="plain" data-member="${m.id}">Remove</button></li>`),'No members yet. Add one above.');
+ fill('#loanList',db.loans.map(l=>`<li><div><b>${esc(book(l.isbn).title)}</b><small>${esc(member(l.id).name)}, due ${new Date(l.due).toLocaleDateString()}</small></div>${Date.now()>l.due?'<span class="stamp">Overdue</span>':''}</li>`),'Nothing is on loan.');
+ const f=$('#deskForm');
+ for(const [name,label,opts] of [['isbn','Choose a book',db.books.map(b=>[b.isbn,b.title])],['id','Choose a member',db.members.map(m=>[m.id,m.name])]]){
+  const el=f.elements[name], old=el.value;
+  el.innerHTML=`<option value="">${label}</option>`+opts.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join('');
+  el.value=old;
+ }
+}
+function done(text){
+ try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){text+=' (Could not save in this browser.)'}
+ say(text);render();
+}
+
+$('#bookForm').onsubmit=e=>{
+ e.preventDefault();
+ const d=Object.fromEntries(new FormData(e.target)), isbn=d.isbn.trim(), qty=Number(d.qty);
+ if(!isbn||book(isbn))return say('That ISBN is empty or already used.');
+ db.books.push({isbn,title:d.title.trim(),author:d.author.trim(),qty,available:qty,queue:[]});
+ e.target.reset();done('Book added.');
+};
+$('#memberForm').onsubmit=e=>{
+ e.preventDefault();
+ const d=Object.fromEntries(new FormData(e.target)), id=Number(d.id);
+ if(member(id))return say('That member ID is already used.');
+ db.members.push({id,name:d.name.trim()});
+ e.target.reset();done('Member added.');
+};
+$('#deskForm').onsubmit=e=>{
+ e.preventDefault();
+ const act=e.submitter.value, isbn=e.target.elements.isbn.value, id=Number(e.target.elements.id.value);
+ const b=book(isbn), at=db.loans.findIndex(l=>l.isbn===isbn&&l.id===id);
+ if(!b||!member(id))return say('Choose a book and a member.');
+ if(act==='return'){
+  if(at<0)return say('This member has not borrowed this book.');
+  db.loans.splice(at,1);b.available++;return done('Book returned.');
+ }
+ if(at>=0)return say('Already borrowed.');
+ if(act==='borrow'){
+  if(!b.available||(b.queue.length&&b.queue[0]!==id))return say('No copy available for this member right now.');
+  if(b.queue.length)b.queue.shift();
+  b.available--;db.loans.push({isbn,id,due:Date.now()+21*DAY});return done('Book borrowed for 21 days.');
+ }
+ if(b.queue.includes(id))return say('Already reserved.');
+ if(b.available&&!b.queue.length)return say('A copy is available. Borrow it instead.');
+ b.queue.push(id);done('Book reserved.');
+};
+document.addEventListener('click',e=>{
+ const t=e.target.dataset;
+ if(t.tab){
+  document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==t.tab);
+  document.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x.dataset.tab===t.tab));
+  say('');
+ }
+ if(t.book!==undefined){
+  const b=book(t.book);
+  if(b.available<b.qty||b.queue.length)return say('Cannot remove: the book is borrowed or reserved.');
+  db.books=db.books.filter(x=>x!==b);done('Book removed.');
+ }
+ if(t.member){
+  const id=Number(t.member);
+  if(db.loans.some(l=>l.id===id)||db.books.some(b=>b.queue.includes(id)))return say('Cannot remove: the member has a loan or reservation.');
+  db.members=db.members.filter(m=>m.id!==id);done('Member removed.');
+ }
+});
+$('#search').oninput=$('#only').onchange=render;
+$('[data-tab=books]').click();render();
+</script>
+</body>
+</html>

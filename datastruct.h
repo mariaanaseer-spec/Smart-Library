@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 #include<vector>
+#include <utility>
 
 using namespace std;
 struct Book
@@ -21,6 +22,15 @@ class Queue
 	struct Qnode { int memid; Qnode* next = nullptr; };  //reservations for book borrowing
 	Qnode* head=nullptr, * tail = nullptr;      // head is front, tail is rear
 	public:
+		Queue() = default;
+		~Queue() { while (!empty()) dequeue(); }
+		Queue(const Queue&) = delete;              // copying would free the same nodes twice
+		Queue& operator=(const Queue&) = delete;
+		void swap(Queue& other)
+		{
+			std::swap(head, other.head);
+			std::swap(tail, other.tail);
+		}
 		bool empty() { return head == nullptr; }
 		bool contains(int id) const {
 			for (Qnode* n = head; n; n = n->next)
@@ -69,7 +79,18 @@ class BST
 		list.push_back(n->book);
 		inorder(n->right, list);
 	}
+	static void destroy(Node* n)    // delete children first, then the node
+	{
+		if (!n) return;
+		destroy(n->left);
+		destroy(n->right);
+		delete n;
+	}
 public:
+	BST() = default;
+	~BST() { destroy(root); }
+	BST(const BST&) = delete;
+	BST& operator=(const BST&) = delete;
 	bool insert(Book b)
 	{
 		if (root == nullptr) {
@@ -144,7 +165,7 @@ public:
 				succ = succ->left;
 			}
 			curr->book = succ->book;  //copy successor book value into curr (node to be deleted) book
-			curr->res = succ->res;
+			curr->res.swap(succ->res);    // move the queue along with the book
 			if (succParent->left == succ) {
 				succParent->left = succ->right;
 			}
@@ -174,6 +195,17 @@ class Hashtable
 	struct MNode { Member member; MNode* next; };
 	MNode* table[101] = {};     // capacity is 101
 public:
+	Hashtable() = default;
+	~Hashtable() {
+		for (MNode* n : table)
+			while (n) {
+				MNode* next = n->next;
+				delete n;
+				n = next;
+			}
+	}
+	Hashtable(const Hashtable&) = delete;
+	Hashtable& operator=(const Hashtable&) = delete;
 	Member* find(int id) {     
 		//return type is a pointer
 		if (id <= 0) return nullptr;
